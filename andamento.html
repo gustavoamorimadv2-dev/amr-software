@@ -131,7 +131,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
     flex-shrink:0;
 }
 
-.search-bar input {
+.search-bar input, .search-bar select {
     padding:12px 16px;
     background:rgba(255,255,255,0.08);
     border:1px solid rgba(255,255,255,0.1);
@@ -141,8 +141,14 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
     outline: none;
     transition: 0.3s;
     backdrop-filter: blur(10px);
-    flex:1;
+    min-width: 0;
 }
+
+.search-bar input { flex: 1 1 260px; }
+.search-bar { flex-wrap: wrap; }
+.search-bar label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.search-bar select { background: #182032; }
+.search-bar :focus-visible { outline: 2px solid #93c5fd; }
 
 .search-bar input:focus {
     background:rgba(255,255,255,0.15);
@@ -161,7 +167,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 .kanban {
     display:flex;
     gap:20px;
-    min-width:max-content;
+    min-width: 880px;
     height:100%;
 }
 
@@ -171,9 +177,8 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
     backdrop-filter: blur(10px);
     border-radius:20px;
     padding:20px;
-    min-width:400px;
-    flex: 1; 
-    max-width: 50%;
+    min-width: 0;
+    flex: 1 1 0;
     max-height:100%;
     display:flex;
     flex-direction:column;
@@ -193,7 +198,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 /* NOVO: Sub-Grid para os cards dentro das colunas */
 .cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: 15px;
     width: 100%;
     align-items: start;
@@ -212,7 +217,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
     position:relative;
     flex-direction:column;
     width:100%;
-    min-height: 200px;
+    min-height: 260px;
     cursor: pointer;
 }
 
@@ -231,7 +236,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 .card-header {
     background: rgba(0, 0, 0, 0.1); 
     border-bottom: 1px solid rgba(255,255,255,0.05);
-    padding: 15px;
+    padding: 18px 22px;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -239,7 +244,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 }
 
 .card-header h3 {
-    font-size: 16px;
+    font-size: 20px;
     color: #fff;
     font-weight: 700;
     line-height: 1.3;
@@ -269,7 +274,7 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 }
 
 .card-content p {
-    font-size:13px;
+    font-size:15px;
     color:rgba(255,255,255,0.7);
     margin:5px 0;
 }
@@ -277,6 +282,18 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 .card-content p strong {
     color: #fff;
     font-weight: 600;
+}
+
+.card-badges { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge-novo { color: #fde68a; background: #523609; }
+
+@media (max-width: 720px) {
+    .search-bar { padding-inline: 15px; }
+    .search-bar input { flex-basis: 100%; }
+    .kanban-container { padding-inline: 12px; }
+    .kanban { min-width: 0; height: auto; flex-direction: column; }
+    .column { padding: 12px; overflow: visible; }
+    .queue-pass-button { flex-wrap: wrap; }
 }
 
 /* Seção do Último Andamento e Observação */
@@ -613,6 +630,10 @@ header h1 { font-size:24px; color:#fff; font-weight:800; }
 .ciclo-global-rodape {font-size:10px;color:rgba(255,255,255,.55);margin-top:6px}
 @media(max-width:600px){.ciclo-global-painel{align-items:flex-start;flex-direction:column;gap:10px}.ciclo-global-detalhes{width:100%}}
 
+.queue-fixed-item { flex: 0 0 240px; }
+.queue-fixed-item strong { font-size: 14px; }
+.queue-fixed-item span, .queue-fixed-item select { font-size: 12px; }
+.queue-fixed-item .badge-novo { color: #fde68a; }
 </style>
 
 <dialog id="dialogObservacaoInterna" style="background:#0f172a;color:#fff;border:1px solid #475569;border-radius:16px;padding:24px;width:min(600px,85vw);">
@@ -659,6 +680,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const sidebar = document.querySelector(".sidebar");
     const searchInput = document.getElementById('searchInput');
+    const filtroTribunal = document.getElementById('filtroTribunal');
+    const filtroEstado = document.getElementById('filtroEstado');
     const colAberto = document.getElementById('col-aberto');
     const colConcluido = document.getElementById('col-concluido');
     const toastEl = document.getElementById('toast');
@@ -1081,10 +1104,17 @@ document.addEventListener('DOMContentLoaded', () => {
         if(!lista) return;
         lista.innerHTML = '';
 
-        clientesForaFila.slice().sort((a,b) => String(a.nome||'').localeCompare(String(b.nome||''))).forEach(cliente => {
+        const agora = Date.now();
+        clientesForaFila.filter(cliente => passaFiltros(cliente)).sort((a,b) => String(a.nome||'').localeCompare(String(b.nome||''))).forEach(cliente => {
             const item = document.createElement('div');
             item.className = 'queue-fixed-item';
             item.innerHTML = `<strong title="${String(cliente.nome||'').replace(/"/g,'&quot;')}">${cliente.nome || 'Sem nome'}</strong><span>${cliente.processo || cliente.cpf || 'Sem identificação'}</span>`;
+            if (clienteNovo(cliente, agora)) {
+                const aviso = document.createElement('span');
+                aviso.className = 'badge-tempo badge-novo';
+                aviso.textContent = 'Cliente novo';
+                item.appendChild(aviso);
+            }
             const select = document.createElement('select');
             select.innerHTML = `<option value="revogado">Revogado</option><option value="arquivado">Arquivado</option><option value="inadimplente">Inadimplente</option><option value="em-negociacao">Em negociação</option><option value="em-acordo">Em acordo</option><option value="">Voltar para fila</option>`;
             select.value = statusFila(cliente);
@@ -1206,8 +1236,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (!auth.currentUser) { showToast('Entre no sistema para consultar.'); return; }
-        const cadastro = String(cliente.processo || cliente.numeroProcesso || '').trim();
-        const numeros = [...new Set(cadastro.match(/(?<!\d)(?:\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{20})(?!\d)/g) || [])];
+        const numeros = numerosProcessos(cliente);
         if (!numeros.length) { showToast('Cadastre o número completo do processo no padrão CNJ.'); return; }
         let numero = numeros[0];
         if (numeros.length > 1) {
@@ -1502,8 +1531,64 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     };
 
+    // Siglas do catálogo datajud-functions/tribunais.json, indexadas por segmento e tribunal do CNJ.
+    const tribunalPorCodigo = {
+        "3-00": 'STJ',
+        "4-01": 'TRF1', "4-02": 'TRF2', "4-03": 'TRF3', "4-04": 'TRF4', "4-05": 'TRF5', "4-06": 'TRF6',
+        "5-00": 'TST', "5-01": 'TRT1', "5-02": 'TRT2', "5-03": 'TRT3', "5-04": 'TRT4', "5-05": 'TRT5', "5-06": 'TRT6', "5-07": 'TRT7', "5-08": 'TRT8', "5-09": 'TRT9', "5-10": 'TRT10', "5-11": 'TRT11', "5-12": 'TRT12', "5-13": 'TRT13', "5-14": 'TRT14', "5-15": 'TRT15', "5-16": 'TRT16', "5-17": 'TRT17', "5-18": 'TRT18', "5-19": 'TRT19', "5-20": 'TRT20', "5-21": 'TRT21', "5-22": 'TRT22', "5-23": 'TRT23', "5-24": 'TRT24',
+        "6-00": 'TSE', "6-01": 'TRE-AC', "6-02": 'TRE-AL', "6-03": 'TRE-AP', "6-04": 'TRE-AM', "6-05": 'TRE-BA', "6-06": 'TRE-CE', "6-07": 'TRE-DFT', "6-08": 'TRE-ES', "6-09": 'TRE-GO', "6-10": 'TRE-MA', "6-11": 'TRE-MT', "6-12": 'TRE-MS', "6-13": 'TRE-MG', "6-14": 'TRE-PA', "6-15": 'TRE-PB', "6-16": 'TRE-PR', "6-17": 'TRE-PE', "6-18": 'TRE-PI', "6-19": 'TRE-RJ', "6-20": 'TRE-RN', "6-21": 'TRE-RS', "6-22": 'TRE-RO', "6-23": 'TRE-RR', "6-24": 'TRE-SC', "6-25": 'TRE-SE', "6-26": 'TRE-SP', "6-27": 'TRE-TO',
+        "7-00": 'STM',
+        "8-01": 'TJAC', "8-02": 'TJAL', "8-03": 'TJAP', "8-04": 'TJAM', "8-05": 'TJBA', "8-06": 'TJCE', "8-07": 'TJDFT', "8-08": 'TJES', "8-09": 'TJGO', "8-10": 'TJMA', "8-11": 'TJMT', "8-12": 'TJMS', "8-13": 'TJMG', "8-14": 'TJPA', "8-15": 'TJPB', "8-16": 'TJPR', "8-17": 'TJPE', "8-18": 'TJPI', "8-19": 'TJRJ', "8-20": 'TJRN', "8-21": 'TJRS', "8-22": 'TJRO', "8-23": 'TJRR', "8-24": 'TJSC', "8-25": 'TJSE', "8-26": 'TJSP', "8-27": 'TJTO',
+        "9-13": 'TJMMG', "9-21": 'TJMRS', "9-26": 'TJMSP',
+    };
+
+    function numerosProcessos(cliente) {
+        const cadastro = String(cliente.processo || cliente.numeroProcesso || '');
+        return [...new Set(cadastro.match(/(?<!\d)(?:\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|\d{20})(?!\d)/g) || [])];
+    }
+
+    function tribunaisCliente(cliente) {
+        const siglas = numerosProcessos(cliente).map(processo => {
+            const codigo = processo.replace(/\D/g, '').slice(13, 16);
+            return tribunalPorCodigo[codigo[0] + '-' + codigo.slice(1)];
+        }).filter(Boolean);
+        return siglas.length ? [...new Set(siglas)] : ['Não identificado'];
+    }
+
+    function estadoCliente(cliente) {
+        return String(cliente.estado ?? '').trim() || 'Não informado';
+    }
+
+    function clienteNovo(cliente, agora) {
+        return [cliente.dataCadastro, cliente.dataFechamento].some(data => {
+            if (!data) return false;
+            const segundos = data.seconds ?? data._seconds;
+            const nanos = data.nanoseconds ?? data._nanoseconds ?? 0;
+            const timestamp = typeof data.toMillis === 'function' ? data.toMillis()
+                : typeof segundos === 'number' ? segundos * 1000 + nanos / 1000000
+                : new Date(data).getTime();
+            const idade = agora - timestamp;
+            return idade >= 0 && idade < 3 * UM_DIA_MS;
+        });
+    }
+
+    function atualizarOpcoesFiltro(select, valores) {
+        const selecionado = select.value;
+        select.length = 1;
+        [...new Set(valores)].sort((a, b) => a.localeCompare(b, 'pt-BR', {numeric: true}))
+            .forEach(valor => select.add(new Option(valor, valor)));
+        select.value = valores.includes(selecionado) ? selecionado : '';
+    }
+
+    function passaFiltros(cliente, tribunais = tribunaisCliente(cliente)) {
+        return (!filtroEstado.value || estadoCliente(cliente) === filtroEstado.value)
+            && (!filtroTribunal.value || tribunais.includes(filtroTribunal.value));
+    }
+
     function renderCards(){
         montarFila();
+        atualizarOpcoesFiltro(filtroTribunal, clientesFechados.flatMap(tribunaisCliente));
+        atualizarOpcoesFiltro(filtroEstado, clientesFechados.map(estadoCliente));
         atualizarPainelFila();
 
         colAberto.innerHTML = `<h2>ANDAMENTOS EM ABERTO — FILA DE ATENDIMENTO</h2><div class="cards-grid" id="grid-aberto"></div>`;
@@ -1527,8 +1612,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const ordenados = montarFilaOrdenada();
         let pendenteCount = 0;
+        const agora = Date.now();
 
-        ordenados.forEach((item,index) => {
+        ordenados.forEach(item => {
             const cliente = item.cliente;
             const pendente = item.pendente;
             if(pendente) pendenteCount++;
@@ -1537,16 +1623,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const matchCpf = cliente.cpf && String(cliente.cpf).toLowerCase().includes(qTexto);
             const matchProcesso = cliente.processo && String(cliente.processo).toLowerCase().includes(qTexto);
             if(qTexto && !(matchNome || matchCpf || matchProcesso)) return;
+            const tribunais = tribunaisCliente(cliente);
+            if (!passaFiltros(cliente, tribunais)) return;
 
             const card = document.createElement('div');
             card.className = `card ${pendente ? 'aberto' : 'concluido'}`;
 
             const cpf = cliente.cpf || 'Não informado';
-            const estado = cliente.estado || 'Não informado';
+            const estado = estadoCliente(cliente);
             const todosProcessos = cliente.processo || 'Não informado';
             const textoAndamento = cliente.ultimoAndamentoTexto || '';
             const textoObs = cliente.obs || 'Nenhuma observação registrada.';
-            const posicao = pendente ? ordenados.filter(x => x.pendente).findIndex(x => x.cliente.id === cliente.id) + 1 : 0;
+            const posicao = pendente ? pendenteCount : 0;
 
             const badgeTexto = pendente ? 'Pendente neste ciclo' : 'Atendido neste ciclo';
             const badgeColor = pendente ? '#fca5a5' : '#6ee7b7';
@@ -1555,11 +1643,15 @@ document.addEventListener('DOMContentLoaded', () => {
             card.innerHTML = `
                 <div class="card-header">
                     <h3 title="${String(cliente.nome||'').replace(/"/g,'&quot;')}">${cliente.nome || 'Sem nome'}</h3>
-                    <span class="badge-tempo" style="color:${badgeColor};background:${badgeBg};">${badgeTexto}</span>
+                    <div class="card-badges">
+                        <span class="badge-tempo" style="color:${badgeColor};background:${badgeBg};">${badgeTexto}</span>
+                        ${clienteNovo(cliente, agora) ? '<span class="badge-tempo badge-novo">Cliente novo</span>' : ''}
+                    </div>
                 </div>
                 <div class="card-content">
                     <p><strong>CPF/CNPJ:</strong> ${cpf}</p>
-                    <p><strong>Estado:</strong> ${estado}</p>
+                    <p><strong>Estado:</strong> <span class="card-estado"></span></p>
+                    <p><strong>Tribunal:</strong> ${tribunais.join(', ')}</p>
                     <p style="word-break:break-all;"><strong>Processo:</strong> ${todosProcessos}</p>
                     <div class="queue-pos">${pendente ? `Posição na fila: ${posicao}º` : 'Aguardando o próximo ciclo geral da fila'}</div>
                     <div class="card-observacao"><strong>Observações Internas</strong><p class="resumo-obs-interna"></p><button class="btn ghost btn-ver-observacao" type="button">Ver observação</button></div>
@@ -1573,6 +1665,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                 </div>`;
 
+            card.querySelector('.card-estado').textContent = estado;
             card.querySelector('.resumo-obs-interna').textContent = textoObs;
             card.querySelector('.btn-ver-observacao').onclick = e => {
                 e.stopPropagation();
@@ -1597,6 +1690,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     searchInput.oninput = renderCards;
+    filtroTribunal.onchange = renderCards;
+    filtroEstado.onchange = renderCards;
 
     // Atualiza somente o contador compartilhado; não lê nem grava no Firestore.
     // Ao virar o ciclo, a função atualiza a fila inteira automaticamente.
@@ -1666,7 +1761,9 @@ document.addEventListener('DOMContentLoaded', () => {
     </header>
 
     <div class="search-bar">
-        <input id="searchInput" placeholder="Buscar cliente por nome, CPF ou processo..." />
+        <input id="searchInput" aria-label="Buscar cliente" placeholder="Buscar cliente por nome, CPF ou processo..." />
+        <label>Tribunal <select id="filtroTribunal"><option value="">Todos</option></select></label>
+        <label>Estado <select id="filtroEstado"><option value="">Todos</option></select></label>
     </div>
 
     <section class="queue-panel">
